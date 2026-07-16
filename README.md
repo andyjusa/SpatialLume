@@ -7,14 +7,14 @@
   <img alt="Rust" src="https://img.shields.io/badge/core-Rust-111827?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-111827?style=flat-square&logo=windows11&logoColor=4CC9F0" />
   <img alt="20 FPS" src="https://img.shields.io/badge/output-20_FPS-111827?style=flat-square&logoColor=white" />
-  <img alt="Local first" src="https://img.shields.io/badge/network-local_first-111827?style=flat-square&logoColor=white" />
+  <img alt="No open ports" src="https://img.shields.io/badge/network-no_open_ports-111827?style=flat-square&logoColor=white" />
 </div>
 
 <br />
 
 ![SpatialLume desktop console](artifacts/spatiallume-desktop.png)
 
-SpatialLume는 이 PC의 실제 XYZ LED 좌표를 바탕으로 효과를 계산하고, Rust 백엔드가 USB/HID 장치와 두 LCD에 직접 출력하는 개인용 통합 컨트롤러입니다. SignalRGB에서 한 번 옮겨 온 레이아웃은 로컬 데이터로 보존되며, 실행 중 SignalRGB나 L-Connect의 설치 파일·프로세스·API에 의존하지 않습니다.
+SpatialLume는 이 PC의 실제 XYZ LED 좌표를 바탕으로 효과를 계산하고, Rust 코어가 USB/HID 장치와 두 LCD에 직접 출력하는 Tauri 데스크톱 앱입니다. SignalRGB에서 한 번 옮겨 온 레이아웃은 로컬 데이터로 보존되며, 실행 중 SignalRGB나 L-Connect의 설치 파일·프로세스·API에 의존하지 않습니다.
 
 ## 핵심 기능
 
@@ -23,14 +23,9 @@ SpatialLume는 이 PC의 실제 XYZ LED 좌표를 바탕으로 효과를 계산�
 - **20 FPS 직접 출력** — RGB와 TL-M10 / HydroShift LCD 렌더링을 일정한 프레임 속도로 운용합니다.
 - **LCD 스튜디오** — 센서, 시계, 펌프 RPM과 현재 효과를 다양한 원형·와이드 스타일로 조합합니다.
 - **하드웨어 센서 연동** — Rust에서 CPU·메모리·NVIDIA GPU 상태를 읽어 LCD에 반영합니다.
-- **반응형 로컬 콘솔** — 데스크톱과 모바일에서 같은 LAN 주소로 제어할 수 있습니다.
-- **Windows 자동 시작** — 로그인 뒤 백엔드와 웹 콘솔을 자동으로 올리는 실행 구성을 포함합니다.
-
-<details>
-  <summary><strong>모바일 UI 보기</strong></summary>
-  <br />
-  <p align="center"><img src="artifacts/spatiallume-mobile.png" width="430" alt="SpatialLume mobile console" /></p>
-</details>
+- **포트 없는 데스크톱 앱** — React UI와 Rust 코어가 Tauri IPC로 통신하며 `3000/8765` 서버를 열지 않습니다.
+- **트레이 상주** — 창을 닫아도 제어는 계속되고 트레이에서 열기·일시정지·재개·종료할 수 있습니다.
+- **Windows 자동 시작** — 로그인 시 창을 띄우지 않고 트레이와 하드웨어 엔진만 시작합니다.
 
 ## 이 빌드의 하드웨어
 
@@ -47,9 +42,9 @@ SpatialLume는 이 PC의 실제 XYZ LED 좌표를 바탕으로 효과를 계산�
 
 ```mermaid
 flowchart LR
-  UI["Responsive Web UI"] --> API["Rust API · :8765"]
-  API --> SPACE["3D spatial engine · 20 FPS"]
-  API --> LCD["LCD compositor · 20 FPS"]
+  UI["Tauri WebView2 · React"] --> IPC["In-process IPC · no TCP port"]
+  IPC --> SPACE["Rust 3D spatial engine · 20 FPS"]
+  IPC --> LCD["Rust LCD compositor · 20 FPS"]
   SENSOR["CPU · RAM · NVIDIA sensors"] --> LCD
   SPACE --> HUB["Nollie16v3"]
   SPACE --> AURA["ASUS Aura"]
@@ -59,31 +54,33 @@ flowchart LR
   LCD --> HYDRO["HydroShift round LCD"]
 ```
 
-웹 UI는 레이아웃과 효과를 편집하고, Rust 백엔드는 저장된 3D 좌표에서 각 LED의 색을 계산해 장치별 프로토콜로 변환합니다. LCD 합성기도 같은 효과 색상과 로컬 센서를 공유하므로 조명과 화면이 한 장면처럼 움직입니다.
+Tauri WebView는 레이아웃과 효과를 편집하고, 같은 프로세스 안의 Rust 코어는 저장된 3D 좌표에서 각 LED의 색을 계산해 장치별 프로토콜로 변환합니다. 기존 Axum 라우팅 로직은 메모리 내부 서비스로 재사용되며 네트워크 소켓은 만들지 않습니다.
 
 ## 시작하기
 
 ### 요구 사항
 
 - Windows 11
-- Rust stable
-- Node.js 22 이상과 pnpm
+- Microsoft Edge WebView2 Runtime
 - 지원 장치가 USB에 연결된 상태
+
+소스에서 빌드할 때는 Rust stable, Node.js 22 이상과 pnpm이 추가로 필요합니다.
 
 ### 빌드 및 실행
 
 ```powershell
 pnpm install
-cargo build --release --manifest-path native/Cargo.toml
+pnpm tauri:build
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-실행 후 이 PC에서는 [http://localhost:3000](http://localhost:3000), 같은 로컬 네트워크에서는 `http://<PC의 IPv4>:3000`으로 접속합니다. Rust API는 `8765` 포트를 사용합니다.
+생성된 앱은 `src-tauri/target/release/SpatialLume.exe`입니다. 첫 실행 시 현재 `data/` 설정을 사용자 앱 데이터 폴더로 복사하고 Windows 자동 시작을 등록합니다. UI를 닫아도 트레이에서 20 FPS 제어가 계속됩니다.
 
 ### 검증
 
 ```powershell
 cargo test --manifest-path native/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
 pnpm test
 ```
 
@@ -91,13 +88,13 @@ pnpm test
 
 | 파일 | 내용 |
 |---|---|
-| `data/layout.json` | 3D 좌표, 크기, 회전, 미러/플립과 LED 순서 |
-| `data/hardware.json` | 실제 장치와 채널 매핑 |
-| `data/effect.json` | 현재 공간 효과와 색상·속도 파라미터 |
-| `data/lcd-profiles.json` | 두 LCD의 스타일, 정보 항목과 강조색 |
+| `%APPDATA%/com.andyjusa.spatiallume/data/layout.json` | 3D 좌표, 크기, 회전, 미러/플립과 LED 순서 |
+| `%APPDATA%/com.andyjusa.spatiallume/data/hardware.json` | 실제 장치와 채널 매핑 |
+| `%APPDATA%/com.andyjusa.spatiallume/data/effect.json` | 현재 공간 효과와 색상·속도 파라미터 |
+| `%APPDATA%/com.andyjusa.spatiallume/data/lcd-profiles.json` | 두 LCD의 스타일, 정보 항목과 강조색 |
 
 > [!CAUTION]
-> 이 저장소의 레이아웃과 장치 매핑은 특정 PC를 기준으로 만들어졌습니다. 다른 시스템에서 `--live`를 사용하기 전 VID/PID, 채널, LED 수와 LCD 해상도를 반드시 확인하세요. 동일 장치를 잡고 있는 다른 RGB/LCD 프로그램과 동시에 실행하지 마세요.
+> 이 저장소의 레이아웃과 장치 매핑은 특정 PC를 기준으로 만들어졌습니다. 다른 시스템에서 앱을 실행하기 전 VID/PID, 채널, LED 수와 LCD 해상도를 반드시 확인하세요. 동일 장치를 잡고 있는 다른 RGB/LCD 프로그램과 동시에 실행하지 마세요.
 
 ## 독립성
 

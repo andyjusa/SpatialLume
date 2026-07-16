@@ -1,0 +1,36 @@
+[package]
+name = "spatiallume"
+version = "0.1.0"
+description = "Standalone spatial RGB and LCD controller"
+authors = ["andyjusa"]
+edition = "2024"
+
+[lib]
+name = "spatiallume_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "SpatialLume"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+parking_lot = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signalrgb-for-me-native = { path = "../native" }
+tauri = { version = "2.11.5", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.5.1"
+tauri-plugin-single-instance = "2.4.3"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = true

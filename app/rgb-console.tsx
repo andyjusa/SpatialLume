@@ -1,12 +1,9 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaseModel3D } from "./case-model-3d";
+import { apiFetch } from "../src/desktop-api";
 
-const browserHost = typeof window === "undefined" ? "127.0.0.1" : window.location.hostname;
-const apiHost = browserHost.includes(":") && !browserHost.startsWith("[") ? `[${browserHost}]` : browserHost;
-const API = `http://${apiHost}:8765/api`;
+const API = "/api";
 
 type Scale = { x: number; y: number };
 type Transform = { x:number; y:number; scale:Scale; rotation:number; flipped:boolean; flipped_v:boolean; brightness:number; hidden:boolean };
@@ -24,7 +21,7 @@ type DirectControl = { running:boolean; last_error:string|null; logitech_mapped:
 type Status = { service:string; mode:string; takeover_ready:boolean; takeover_blockers:string[]; other_controllers:string[]; led_count:number; hardware:Record<string,Probe>; lcd:Record<string,LcdOutput>; controls:Controls; direct_control:DirectControl };
 type Effect = { name:"rainbow-3d"|"perlin-3d"|"wave-3d"|"radial-3d"|"helix-3d"|"vortex-3d"|"plasma-orbs-3d"|"meteor-shower-3d"|"voxel-wave-3d"|"aurora-curtain-3d"|"black-hole-3d"|"lightning-3d"|"cube-rain-3d"; color1:string; color2:string; background:string; speed:number; lightning_rate:number; cube_rate:number; brightness:number };
 type ColorPreset = { id:string; label:string; color1:string; color2:string; background:string };
-type LayoutItem = (Device | Component) & { itemType:"device" | "component" };
+type LayoutItem = (Device & { itemType:"device" }) | (Component & { itemType:"component" });
 
 const defaultEffect: Effect = { name:"rainbow-3d", color1:"#FF3355", color2:"#35E9FF", background:"#05030C", speed:6, lightning_rate:48, cube_rate:100, brightness:100 };
 const colorPresets:ColorPreset[] = [
@@ -100,12 +97,21 @@ function LcdProfileEditor({target,title,resolution,round,output,probe,profile,bu
   onProfile:(target:LcdTarget,patch:Partial<LcdProfile>)=>void; onUpload:(target:LcdTarget,file:File|undefined)=>void; onGenerated:(target:LcdTarget)=>void; onRefresh:(target:LcdTarget)=>void;
 }) {
   const previewKey=encodeURIComponent(`${output?.source??"generated"}-${output?.last_refresh??0}-${JSON.stringify(profile)}`);
+  const [previewSource,setPreviewSource]=useState("");
+  useEffect(()=>{
+    let active=true;
+    void apiFetch(`${API}/lcd/${target}/preview?v=${previewKey}`)
+      .then((response)=>response.ok?response.dataUrl():Promise.reject(new Error("preview unavailable")))
+      .then((source)=>{if(active)setPreviewSource(source);})
+      .catch(()=>{if(active)setPreviewSource("");});
+    return()=>{active=false;};
+  },[previewKey,target]);
   const cadence = output?.target_fps
     ? `${(output.measured_fps??0).toFixed(1)} / ${output.target_fps.toFixed(0)} FPS`
     : `AUTO ${output?.auto_refresh_seconds??30}s`;
   return <article className={`lcd-editor ${round?"round":"wide"}`}>
     <div className="lcd-editor-heading"><div><strong>{title}</strong><small>{resolution} · {output?.source==="custom"?`CUSTOM IMAGE · ${cadence}`:`${profile.style.toUpperCase()} · ${cadence}`}</small></div><span className={backendClass(probe)}>{output?.connected?"LIVE":backendLabel(probe)}</span></div>
-    <div className={`lcd-live-preview ${round?"round":"wide"}`}><img src={`${API}/lcd/${target}/preview?v=${previewKey}`} alt={`${title} LCD 미리보기`}/></div>
+    <div className={`lcd-live-preview ${round?"round":"wide"}`}>{previewSource?<img src={previewSource} alt={`${title} LCD 미리보기`}/>:<span>PREVIEW</span>}</div>
     <div className="lcd-profile-grid">
       <label className="lcd-style-field"><span>스타일</span><select value={profile.style} onChange={(event)=>onProfile(target,{style:event.target.value as LcdStyle})}>{lcdStyles.map((item)=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
       {(["primary_info","secondary_info","tertiary_info"] as const).map((key,index)=><label key={key}><span>정보 {index+1}</span><select value={profile[key]} onChange={(event)=>onProfile(target,{[key]:event.target.value as LcdInfo})}>{lcdInfoOptions.map((item)=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}
@@ -130,7 +136,7 @@ export function RgbConsole() {
 
   const load = useCallback(async () => {
     try {
-      const [lr,sr,er] = await Promise.all([fetch(`${API}/layout`),fetch(`${API}/status`),fetch(`${API}/effect`)]);
+      const [lr,sr,er] = await Promise.all([apiFetch(`${API}/layout`),apiFetch(`${API}/status`),apiFetch(`${API}/effect`)]);
       if (!lr.ok || !sr.ok || !er.ok) throw new Error();
       const next = await lr.json() as Layout;
       setLayout(next);
@@ -144,7 +150,7 @@ export function RgbConsole() {
       setEffect(await er.json() as Effect);
       setSelectedId((current) => current ?? next.components[0]?.id ?? next.devices[0]?.id ?? null);
       setError(null);
-    } catch { setError("Rust 제어 API에 연결할 수 없습니다. localhost:8765를 확인하세요."); }
+    } catch { setError("SpatialLume Rust 코어를 불러올 수 없습니다. 앱을 다시 시작해 주세요."); }
   },[]);
 
   useEffect(() => { const initial=window.setTimeout(() => void load(),0); const timer=window.setInterval(() => void load(),8000); return () => { window.clearTimeout(initial); window.clearInterval(timer); }; },[load]);
@@ -166,7 +172,7 @@ export function RgbConsole() {
   const saveTransform = useCallback(async (id:string,transform:Transform) => {
     setSaving(true);
     try {
-      const response=await fetch(`${API}/layout/items/${encodeURIComponent(id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({x:transform.x,y:transform.y,scale_x:transform.scale.x,scale_y:transform.scale.y,rotation:transform.rotation,brightness:transform.brightness,hidden:transform.hidden,flipped:transform.flipped,flipped_v:transform.flipped_v})});
+      const response=await apiFetch(`${API}/layout/items/${encodeURIComponent(id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({x:transform.x,y:transform.y,scale_x:transform.scale.x,scale_y:transform.scale.y,rotation:transform.rotation,brightness:transform.brightness,hidden:transform.hidden,flipped:transform.flipped,flipped_v:transform.flipped_v})});
       if (!response.ok) throw new Error();
       setError(null);
     } catch { setError("레이아웃 저장에 실패했습니다."); } finally { setSaving(false); }
@@ -180,12 +186,12 @@ export function RgbConsole() {
     void saveTransform(selected.id,next);
   };
   const commitSelected=() => { const latest=items.find((item) => item.id===selectedId); if (latest) void saveTransform(latest.id,latest.transform); };
-  const commitEffect=async (next:Effect) => { setEffect(next); try { const response=await fetch(`${API}/effect`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)}); if (!response.ok) throw new Error(); setError(null); } catch { setError("효과 저장에 실패했습니다."); } };
-  const applySample=async (patternId:string) => { try { const response=await fetch(`${API}/patterns/${patternId}`,{method:"POST"}); if (!response.ok) throw new Error(); setEffect(await response.json() as Effect); setError(null); } catch { setError("샘플 패턴을 적용하지 못했습니다."); } };
+  const commitEffect=async (next:Effect) => { setEffect(next); try { const response=await apiFetch(`${API}/effect`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)}); if (!response.ok) throw new Error(); setError(null); } catch { setError("효과 저장에 실패했습니다."); } };
+  const applySample=async (patternId:string) => { try { const response=await apiFetch(`${API}/patterns/${patternId}`,{method:"POST"}); if (!response.ok) throw new Error(); setEffect(await response.json() as Effect); setError(null); } catch { setError("샘플 패턴을 적용하지 못했습니다."); } };
   const refreshLcd=async (target:"thermalright"|"hydroshift") => {
     setLcdBusy(target);
     try {
-      const response=await fetch(`${API}/lcd/${target}/refresh`,{method:"POST"});
+      const response=await apiFetch(`${API}/lcd/${target}/refresh`,{method:"POST"});
       if (!response.ok) { const body=await response.json().catch(()=>null) as {detail?:string}|null; throw new Error(body?.detail??"LCD refresh failed"); }
       await load();
       setError(null);
@@ -195,7 +201,7 @@ export function RgbConsole() {
   const commitControls=async (patch:Partial<Controls>) => {
     const next={...controls,...patch}; setControls(next); setSaving(true);
     try {
-      const response=await fetch(`${API}/controls`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
+      const response=await apiFetch(`${API}/controls`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
       if (!response.ok) { const body=await response.json().catch(()=>null) as {detail?:string}|null; throw new Error(body?.detail??"장치 설정 실패"); }
       setControls(await response.json() as Controls); setError(null);
     } catch (reason) { setError(reason instanceof Error?reason.message:"장치 설정에 실패했습니다."); }
@@ -204,7 +210,7 @@ export function RgbConsole() {
   const uploadLcd=async (target:"thermalright"|"hydroshift",file:File|undefined) => {
     if (!file) return; setLcdBusy(target);
     try {
-      const response=await fetch(`${API}/lcd/${target}/image`,{method:"POST",headers:{"Content-Type":file.type||"application/octet-stream"},body:file});
+      const response=await apiFetch(`${API}/lcd/${target}/image`,{method:"POST",headers:{"Content-Type":file.type||"application/octet-stream"},body:file});
       if (!response.ok) { const body=await response.json().catch(()=>null) as {detail?:string}|null; throw new Error(body?.detail??"이미지 전송 실패"); }
       await load(); setError(null);
     } catch (reason) { setError(reason instanceof Error?reason.message:"LCD 이미지 전송에 실패했습니다."); }
@@ -212,7 +218,7 @@ export function RgbConsole() {
   };
   const selectGeneratedLcd=async (target:LcdTarget) => {
     setLcdBusy(target);
-    try { const response=await fetch(`${API}/lcd/${target}/sample`,{method:"POST"}); if(!response.ok) throw new Error(); await load(); setError(null); }
+    try { const response=await apiFetch(`${API}/lcd/${target}/sample`,{method:"POST"}); if(!response.ok) throw new Error(); await load(); setError(null); }
     catch { setError("생성형 LCD 화면으로 전환하지 못했습니다."); }
     finally { setLcdBusy(null); }
   };
@@ -221,7 +227,7 @@ export function RgbConsole() {
     setLcdProfiles((current)=>({...current,[target]:next}));
     setLcdBusy(target);
     try {
-      const response=await fetch(`${API}/lcd/${target}/profile`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
+      const response=await apiFetch(`${API}/lcd/${target}/profile`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
       const body=await response.json().catch(()=>null) as {detail?:string;profile?:LcdProfile}|null;
       if(!response.ok) throw new Error(body?.detail??"LCD profile failed");
       if(body?.profile) setLcdProfiles((current)=>({...current,[target]:body.profile!}));
@@ -233,7 +239,7 @@ export function RgbConsole() {
     setLiveBusy(true);
     try {
       const endpoint=status?.mode==="live"?"release":"takeover";
-      const response=await fetch(`${API}/${endpoint}`,{method:"POST"});
+      const response=await apiFetch(`${API}/${endpoint}`,{method:"POST"});
       if(!response.ok){const body=await response.json().catch(()=>null) as {detail?:string}|null;throw new Error(body?.detail??"실장치 전환 실패");}
       await load(); setError(null);
     } catch(reason){setError(reason instanceof Error?reason.message:"실장치 전환에 실패했습니다.");}
@@ -248,7 +254,7 @@ export function RgbConsole() {
   const spatialEffect=effect.name.endsWith("-3d");
 
   return <main className="console-shell">
-    <header className="topbar"><div className="brand-mark"><span>S</span></div><div className="brand-copy"><strong>SpatialLume</strong><span>SPATIAL RGB · LCD · RUST CONTROL</span></div><div className="topbar-spacer"/><div className="connection"><span className={status?"dot online":"dot"}/> RUST API {status?"ONLINE":"OFFLINE"}</div><div className="mode-pill">{status?.mode==="live"?"LIVE":"PREVIEW MODE"}</div></header>
+    <header className="topbar"><div className="brand-mark"><span>S</span></div><div className="brand-copy"><strong>SpatialLume</strong><span>TAURI · SPATIAL RGB · LCD CONTROL</span></div><div className="topbar-spacer"/><div className="connection"><span className={status?"dot online":"dot"}/> RUST CORE {status?"ONLINE":"OFFLINE"}</div><div className="mode-pill">{status?.mode==="live"?"LIVE":"PREVIEW MODE"}</div></header>
     {error&&<div className="error-banner">{error}</div>}
     <div className="workspace spatial-workspace">
       <section className="stage-panel panel">

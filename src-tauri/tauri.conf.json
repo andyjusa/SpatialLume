@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SpatialLume",
+  "version": "0.1.0",
+  "identifier": "com.andyjusa.spatiallume",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SpatialLume",
+        "width": 1460,
+        "height": 980,
+        "minWidth": 980,
+        "minHeight": 700,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "andyjusa",
+    "resources": {
+      "../data/": "data/",
+      "../signalrgb_for_me/vendor/tinyuz/windows-x64/tinyuz.exe": "signalrgb_for_me/vendor/tinyuz/windows-x64/tinyuz.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
