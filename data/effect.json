@@ -1,0 +1,10 @@
+{
+  "name": "plasma-orbs-3d",
+  "color1": "#DDFBFF",
+  "color2": "#4B7BFF",
+  "background": "#010614",
+  "speed": 3.0,
+  "lightning_rate": 120,
+  "cube_rate": 100,
+  "brightness": 100
+}

@@ -1,0 +1,18 @@
+{
+  "hydroshift": {
+    "style": "telemetry",
+    "primary_info": "gpu_temp",
+    "secondary_info": "pump_rpm",
+    "tertiary_info": "controller_fps",
+    "accent": "#FF36D1",
+    "follow_effect": true
+  },
+  "thermalright": {
+    "style": "cyberpunk",
+    "primary_info": "gpu_temp",
+    "secondary_info": "gpu_load",
+    "tertiary_info": "clock",
+    "accent": "#00E8FF",
+    "follow_effect": true
+  }
+}
