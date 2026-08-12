@@ -93,6 +93,25 @@ pnpm test
 | `%APPDATA%/com.andyjusa.spatiallume/data/effect.json` | 현재 공간 효과와 색상·속도 파라미터 |
 | `%APPDATA%/com.andyjusa.spatiallume/data/lcd-profiles.json` | 두 LCD의 스타일, 정보 항목과 강조색 |
 
+## Mira Studio / Stream Dock 연동
+
+SpatialLume는 앱 데이터 폴더의 `streamdock-command.json`을 감시해 Mira Studio의 버튼 명령을
+기존 인프로세스 API로 안전하게 전달합니다. 네트워크 포트는 열지 않으며 다음 명령만 허용합니다.
+
+- `pattern:<pattern-id>` — 등록된 공간 효과 적용
+- `brightness:<0-100>` — 전체 효과 밝기 변경
+- `pump:<1600-2450>` — 펌프 RPM 변경
+- `takeover` / `release` — 직접 하드웨어 제어 시작 또는 중지
+
+명령 파일 형식은 다음과 같습니다.
+
+```json
+{"version":1,"source":"mira-studio","command":"pattern:aurora-curtain-3d"}
+```
+
+처리 결과는 같은 폴더의 `streamdock-result.json`에 기록됩니다. 명령은 임의 경로나 셸을
+실행할 수 없고, 지원하는 고정 동작만 SpatialLume 내부 라우터로 변환됩니다.
+
 > [!CAUTION]
 > 이 저장소의 레이아웃과 장치 매핑은 특정 PC를 기준으로 만들어졌습니다. 다른 시스템에서 앱을 실행하기 전 VID/PID, 채널, LED 수와 LCD 해상도를 반드시 확인하세요. 동일 장치를 잡고 있는 다른 RGB/LCD 프로그램과 동시에 실행하지 마세요.
 
